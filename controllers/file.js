@@ -159,7 +159,7 @@ function deleteFileOnFinishedRequest(req, res, next) {
     onFinished(res, () => {
       fs.unlink(req.file.path, err => {
         if (err) {
-          console.log(err);
+          logger.log('error', err);
         }
       });
     });
@@ -412,8 +412,8 @@ async function getRequest(url, res, next) {
 
 router.post('/', [
   upload.single('document'),
-  checkExtension,
   deleteFileOnFinishedRequest,
+  checkExtension,
   clamAV,
   s3Upload,
   (req, res) => {
