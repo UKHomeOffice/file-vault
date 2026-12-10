@@ -16,7 +16,7 @@ include_default_and_feature_branches: &include_default_and_feature_branches
     - master
     - feature/*
 
-node_image_name: &node_image_name quay.io/ukhomeofficedigital/hof-nodejs:24.21.0-alpine3.24-v7@sha256:793f595eb64064ab6d007ca3509c731a1ff9d36728aa12e127e19271075575a1
+node_image_name: &node_image_name quay.io/ukhomeofficedigital/hof-nodejs:24.23.0_2-alpine@sha256:5f64eae9c77a3b2ec4ba92efc7706de9ef0da090bdccb138b347a3a0c78641f4
 
 node_image: &node_image
   pull: if-not-exists
