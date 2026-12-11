@@ -6,6 +6,7 @@ type: kubernetes
 environment:
   IMAGE_URL: quay.io/ukhomeofficedigital
   IMAGE_REPO: file-vault
+  HOF_CONFIG: hof-services-config
 
 include_default_branch: &include_default_branch
   include:
