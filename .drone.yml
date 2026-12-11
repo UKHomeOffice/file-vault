@@ -6,6 +6,7 @@ type: kubernetes
 environment:
   IMAGE_URL: quay.io/ukhomeofficedigital
   IMAGE_REPO: file-vault
+  HOF_CONFIG: hof-services-config
 
 include_default_branch: &include_default_branch
   include:
@@ -14,9 +15,10 @@ include_default_branch: &include_default_branch
 include_default_and_feature_branches: &include_default_and_feature_branches
   include:
     - master
+    - main
     - feature/*
 
-node_image_name: &node_image_name quay.io/ukhomeofficedigital/hof-nodejs:24.21.0-alpine3.24-v7@sha256:793f595eb64064ab6d007ca3509c731a1ff9d36728aa12e127e19271075575a1
+node_image_name: &node_image_name quay.io/ukhomeofficedigital/hof-nodejs:24.24.0_1-alpine@sha256:408b05a412406058ef0a93c57064243a9a8f80a6a728736ecc06fdf6091ba7f1
 
 node_image: &node_image
   pull: if-not-exists
@@ -33,6 +35,36 @@ unit_tests: &unit_tests
     NOTIFY_STUB: true
   commands:
     - yarn run test:unit
+
+github_app_token_step: &github_app_token_step
+  pull: if-not-exists
+  image: alpine:3.21
+  volumes:
+    - name: dockersock
+      path: /root/.dockersock
+  commands:
+    - apk add --no-cache bash curl jq openssl
+    - test -n "$GITHUB_APP_ID" || (echo "Missing GITHUB_APP_ID secret." && exit 1)
+    - test -n "$GITHUB_APP_PRIVATE_KEY" || (echo "Missing GITHUB_APP_PRIVATE_KEY secret." && exit 1)
+    - test -n "$GITHUB_APP_INSTALLATION_ID" || (echo "Missing GITHUB_APP_INSTALLATION_ID secret." && exit 1)
+    - test -n "$OUTPUT_TOKEN_FILE" || (echo "Missing OUTPUT_TOKEN_FILE." && exit 1)
+    - bash bin/generate_github_app_token.sh
+
+github_app_token_secrets_ukho: &github_app_token_secrets_ukho
+  GITHUB_APP_ID:
+    from_secret: hof_ukho_gh_app_id
+  GITHUB_APP_PRIVATE_KEY:
+    from_secret: hof_ukho_gh_app_pk
+  GITHUB_APP_INSTALLATION_ID:
+    from_secret: hof_ukho_gh_app_install_id
+
+github_app_token_secrets_hof: &github_app_token_secrets_hof
+  GITHUB_APP_ID:
+    from_secret: HOF_GH_APP_ID
+  GITHUB_APP_PRIVATE_KEY:
+    from_secret: HOF_GH_APP_PK
+  GITHUB_APP_INSTALLATION_ID:
+    from_secret: HOF_GH_APP_INSTALL_ID
 
 trigger:
   branch:
@@ -74,19 +106,31 @@ steps:
     depends_on:
       - setup
 
-  - name: clone_repos
-    image: alpine/git
+  - name: generate_github_app_token_for_clone
+    <<: *github_app_token_step
     environment:
-      DRONE_GIT_USERNAME:
-        from_secret: drone_git_username
-      DRONE_GIT_TOKEN:
-        from_secret: drone_git_token
-    commands:
-      - git clone https://$${DRONE_GIT_USERNAME}:$${DRONE_GIT_TOKEN}@github.com/UKHomeOfficeForms/hof-services-config.git
+      <<: *github_app_token_secrets_hof
+      OUTPUT_TOKEN_FILE: /root/.dockersock/github_app_token_for_clone.txt
     when:
       branch:
         <<: *include_default_and_feature_branches
       event: [push, pull_request, tag]
+
+  - name: clone_repos
+    image: alpine/git
+    volumes:
+      - name: dockersock
+        path: /root/.dockersock
+    commands:
+      - sh bin/clone_config_repo.sh
+    environment:
+      CLONE_TOKEN_FILE: /root/.dockersock/github_app_token_for_clone.txt
+    when:
+      branch:
+        <<: *include_default_and_feature_branches
+      event: [push, pull_request, tag]
+    depends_on:
+      - generate_github_app_token_for_clone
 
     # Trivy Security Scannner for scanning OS related vulnerabilities in Base image of Dockerfile
   - name: scan_base_image_os
@@ -133,12 +177,12 @@ steps:
     pull: if-not-exists
     image: 340268328991.dkr.ecr.eu-west-2.amazonaws.com/acp/dind
     commands:
-    - /usr/local/bin/wait
-    - docker run --privileged --rm tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0 --install arm64
-    - docker buildx create --use
-    - docker buildx inspect --bootstrap
-    - docker buildx build --platform linux/amd64 --load -t $${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-amd64 .
-    - docker buildx build --platform linux/arm64 --load -t $${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-arm64 .
+      - /usr/local/bin/wait
+      - docker run --privileged --rm tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0 --install arm64
+      - docker buildx create --use
+      - docker buildx inspect --bootstrap
+      - docker buildx build --platform linux/amd64 --load -t $${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-amd64 .
+      - docker buildx build --platform linux/arm64 --load -t $${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-arm64 .
     volumes:
       - name: dockersock
         path: /var/run
@@ -201,17 +245,17 @@ steps:
       DOCKER_PASSWORD:
         from_secret: DOCKER_PASSWORD
     commands:
-    - docker login -u="ukhomeofficedigital+drone" -p=$${DOCKER_PASSWORD} quay.io
-    - |
-      for arch in amd64 arm64; do
-        docker tag $${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-$${arch} $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-$${arch}
-        docker push $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-$${arch}
-      done
-    - >
-      docker buildx imagetools create
-      -t $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_COMMIT_SHA}
-      $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-amd64
-      $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-arm64
+      - docker login -u="ukhomeofficedigital+drone" -p=$${DOCKER_PASSWORD} quay.io
+      - |
+        for arch in amd64 arm64; do
+          docker tag $${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-$${arch} $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-$${arch}
+          docker push $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-$${arch}
+        done
+      - >
+        docker buildx imagetools create
+        -t $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_COMMIT_SHA}
+        $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-amd64
+        $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-arm64
     volumes:
       - name: dockersock
         path: /var/run
@@ -231,8 +275,8 @@ steps:
       DOCKER_PASSWORD:
         from_secret: DOCKER_PASSWORD
     commands:
-    - docker login -u="ukhomeofficedigital+drone" -p=$${DOCKER_PASSWORD} quay.io
-    - docker buildx imagetools create -t $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_TAG} $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_COMMIT_SHA}
+      - docker login -u="ukhomeofficedigital+drone" -p=$${DOCKER_PASSWORD} quay.io
+      - docker buildx imagetools create -t $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_TAG} $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_COMMIT_SHA}
     when:
       branch:
         <<: *include_default_and_feature_branches
@@ -241,19 +285,30 @@ steps:
       - push_images_to_quay
 
   # CRON job steps that runs security scans using Trivy
-  - name: cron_clone_repos
-    image: alpine/git
+  - name: generate_github_app_token_for_clone_cron
+    <<: *github_app_token_step
     environment:
-      DRONE_GIT_USERNAME:
-        from_secret: drone_git_username
-      DRONE_GIT_TOKEN:
-        from_secret: drone_git_token
-    commands:
-      - git clone https://$${DRONE_GIT_USERNAME}:$${DRONE_GIT_TOKEN}@github.com/UKHomeOfficeForms/hof-services-config.git
-      - find hof-services-config/* | grep -v $HOF_CONFIG | grep -v 'infrastructure' | xargs rm -rf
+      <<: *github_app_token_secrets_hof
+      OUTPUT_TOKEN_FILE: /root/.dockersock/github_app_token_for_clone_cron.txt
     when:
       cron: security_scans
       event: cron
+
+  # CRON job steps that runs security scans using Trivy
+  - name: cron_clone_repos
+    image: alpine/git
+    volumes:
+      - name: dockersock
+        path: /root/.dockersock
+    commands:
+      - sh bin/clone_config_repo.sh
+    environment:
+      CLONE_TOKEN_FILE: /root/.dockersock/github_app_token_for_clone_cron.txt
+    when:
+      cron: security_scans
+      event: cron
+    depends_on:
+      - generate_github_app_token_for_clone_cron
 
   # CRON job steps that runs security scans using Trivy
   - name: cron_build_image
