@@ -176,12 +176,12 @@ steps:
     pull: if-not-exists
     image: 340268328991.dkr.ecr.eu-west-2.amazonaws.com/acp/dind
     commands:
-    - /usr/local/bin/wait
-    - docker run --privileged --rm tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0 --install arm64
-    - docker buildx create --use
-    - docker buildx inspect --bootstrap
-    - docker buildx build --platform linux/amd64 --load -t $${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-amd64 .
-    - docker buildx build --platform linux/arm64 --load -t $${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-arm64 .
+      - /usr/local/bin/wait
+      - docker run --privileged --rm tonistiigi/binfmt@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0 --install arm64
+      - docker buildx create --use
+      - docker buildx inspect --bootstrap
+      - docker buildx build --platform linux/amd64 --load -t $${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-amd64 .
+      - docker buildx build --platform linux/arm64 --load -t $${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-arm64 .
     volumes:
       - name: dockersock
         path: /var/run
@@ -244,17 +244,17 @@ steps:
       DOCKER_PASSWORD:
         from_secret: DOCKER_PASSWORD
     commands:
-    - docker login -u="ukhomeofficedigital+drone" -p=$${DOCKER_PASSWORD} quay.io
-    - |
-      for arch in amd64 arm64; do
-        docker tag $${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-$${arch} $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-$${arch}
-        docker push $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-$${arch}
-      done
-    - >
-      docker buildx imagetools create
-      -t $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_COMMIT_SHA}
-      $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-amd64
-      $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-arm64
+      - docker login -u="ukhomeofficedigital+drone" -p=$${DOCKER_PASSWORD} quay.io
+      - |
+        for arch in amd64 arm64; do
+          docker tag $${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-$${arch} $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-$${arch}
+          docker push $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-$${arch}
+        done
+      - >
+        docker buildx imagetools create
+        -t $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_COMMIT_SHA}
+        $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-amd64
+        $${IMAGE_URL}/$${IMAGE_REPO}:$${DRONE_COMMIT_SHA}-arm64
     volumes:
       - name: dockersock
         path: /var/run
