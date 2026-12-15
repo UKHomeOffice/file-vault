@@ -95,6 +95,23 @@ describe('/file', () => {
       listenSpy.mockRestore();
     });
 
+    it('uses the port from NODE_CONFIG for listening', () => {
+      process.env.NODE_CONFIG = '{"port": 4321, "aws": {"password":"atest"}, "fileTypes": "gif"}';
+      const appModule = require('../app');
+      const listenSpy = jest.spyOn(appModule.app, 'listen').mockImplementation(() => ({}));
+
+      appModule.start();
+
+      expect(listenSpy).toHaveBeenCalledWith(4321, expect.any(Function));
+      listenSpy.mockRestore();
+    });
+
+    it('serves the health endpoint', async () => {
+      await supertest(require('../app').app)
+        .get('/health')
+        .expect(200);
+    });
+
     it('skips healthz logging when the route succeeds', async () => {
       const appModule = require('../app');
 

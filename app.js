@@ -14,9 +14,11 @@ app.use(morgan('sessionId=:id ' + morgan.combined, {
   skip: (req, res) => !process.env.DEBUG &&
     (
       res.statusCode >= 300 || !req.session?.id ||
-      ['/healthz'].some(v => req.originalUrl.includes(v))
+      ['/healthz', '/health'].some(v => req.originalUrl.includes(v))
     )
 }));
+
+app.get('/health', (req, res) => res.sendStatus(200));
 
 app.use('/file', require('./controllers/file'));
 
