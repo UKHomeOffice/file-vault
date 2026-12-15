@@ -5,6 +5,7 @@
 const supertest = require('supertest');
 const nock = require('nock');
 const assert = require('assert');
+const fs = require('fs');
 const { URL } = require('url');
 
 let warnSpy;
@@ -12,6 +13,8 @@ let emitWarningSpy;
 let originalNoDeprecation;
 let originalNodeEnv;
 let originalDebug;
+let unlinkSpy;
+let loggerSpy;
 
 function parseFileVaultUrl(fileVaultUrl) {
   const parsedUrl = new URL(fileVaultUrl);
@@ -63,6 +66,10 @@ describe('/file', () => {
     jest.unmock('axios');
     jest.dontMock('@aws-sdk/s3-request-presigner');
     jest.unmock('@aws-sdk/s3-request-presigner');
+    unlinkSpy?.mockRestore();
+    loggerSpy?.mockRestore();
+    unlinkSpy = undefined;
+    loggerSpy = undefined;
     warnSpy.mockRestore();
     emitWarningSpy.mockRestore();
     process.noDeprecation = originalNoDeprecation;
@@ -268,12 +275,54 @@ describe('/file', () => {
         it('returns an error when file extension is not in white-list', async () => {
           process.env.NODE_CONFIG = '{"aws": {"password":"atest"}, "fileTypes": "jpg,jpeg,pdf,svg,txt,doc"}';
 
+          let completeUnlink;
+          const unlinkComplete = new Promise(resolve => {
+            completeUnlink = resolve;
+          });
+          const unlink = fs.unlink.bind(fs);
+          unlinkSpy = jest.spyOn(fs, 'unlink').mockImplementation((filePath, callback) => {
+            unlink(filePath, err => {
+              callback(err);
+              completeUnlink({ filePath, err });
+            });
+          });
+
           await supertest(require('../app').app)
             .post('/file')
             .attach('document', 'test/fixtures/cat.gif')
             .expect(400, {
               code: 'FileExtensionNotAllowed'
             });
+
+          const { filePath, err } = await unlinkComplete;
+          expect(err).toBeNull();
+          expect(fs.existsSync(filePath)).toBe(false);
+        });
+
+        it('logs an error when temporary file cleanup fails', async () => {
+          process.env.NODE_CONFIG = '{"aws": {"password":"atest"}, "fileTypes": "jpg,jpeg,pdf,svg,txt,doc"}';
+
+          let completeUnlink;
+          const unlinkComplete = new Promise(resolve => {
+            completeUnlink = resolve;
+          });
+          const cleanupError = new Error('unable to remove temporary file');
+          const unlink = fs.unlink.bind(fs);
+          unlinkSpy = jest.spyOn(fs, 'unlink').mockImplementation((filePath, callback) => {
+            callback(cleanupError);
+            unlink(filePath, () => completeUnlink());
+          });
+          loggerSpy = jest.spyOn(require('../logger'), 'log').mockImplementation(() => {});
+
+          await supertest(require('../app').app)
+            .post('/file')
+            .attach('document', 'test/fixtures/cat.gif')
+            .expect(400, {
+              code: 'FileExtensionNotAllowed'
+            });
+
+          await unlinkComplete;
+          expect(loggerSpy).toHaveBeenCalledWith('error', cleanupError);
         });
 
         it('returns an error and does not scan when file extension whitelist is empty', async () => {
@@ -370,12 +419,27 @@ describe('/file', () => {
           // create a mock aws response
           nock('https://testbucket.s3.eu-west-1.amazonaws.com').put(/.*/).reply(200);
 
+          let completeUnlink;
+          const unlinkComplete = new Promise(resolve => {
+            completeUnlink = resolve;
+          });
+          const unlink = fs.unlink.bind(fs);
+          unlinkSpy = jest.spyOn(fs, 'unlink').mockImplementation((filePath, callback) => {
+            unlink(filePath, err => {
+              callback(err);
+              completeUnlink({ filePath, err });
+            });
+          });
+
           const res = await supertest(require('../app').app)
             .post('/file')
             .attach('document', 'test/fixtures/cat.gif')
             .expect(200);
 
           assert.ok(res.body.url.indexOf('http://localhost/file/') !== -1);
+          const { filePath, err } = await unlinkComplete;
+          expect(err).toBeNull();
+          expect(fs.existsSync(filePath)).toBe(false);
         });
 
         it('returns the original signed url when configured', async () => {

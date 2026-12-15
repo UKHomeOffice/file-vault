@@ -15,6 +15,7 @@ include_default_branch: &include_default_branch
 include_default_and_feature_branches: &include_default_and_feature_branches
   include:
     - master
+    - main
     - feature/*
 
 node_image_name: &node_image_name quay.io/ukhomeofficedigital/hof-nodejs:24.24.0_1-alpine@sha256:408b05a412406058ef0a93c57064243a9a8f80a6a728736ecc06fdf6091ba7f1
@@ -37,7 +38,7 @@ unit_tests: &unit_tests
 
 github_app_token_step: &github_app_token_step
   pull: if-not-exists
-  image: alpine:3.21
+  image: *node_image_name
   volumes:
     - name: dockersock
       path: /root/.dockersock
