@@ -215,8 +215,8 @@ describe('/file', () => {
           assert.ok(res.body.url.indexOf('http://localhost/file/') !== -1);
         });
 
-        it('passes configured fileSize to virus scanner request', async () => {
-          process.env.NODE_CONFIG = '{"aws": {"password":"atest"}, "fileTypes": "gif", "fileSize": "98765"}';
+        it('does not pass the legacy file size setting to the virus scanner request', async () => {
+          process.env.NODE_CONFIG = '{"aws": {"password":"atest"}, "fileTypes": "gif", "fileSize": "1"}';
 
           const axiosMock = jest.fn().mockResolvedValue({ data: 'Everything ok : true' });
           jest.doMock('axios', () => axiosMock);
@@ -230,29 +230,26 @@ describe('/file', () => {
 
           expect(axiosMock).toHaveBeenCalledWith(expect.objectContaining({
             method: 'POST',
-            url: 'http://localhost:8080/scan',
-            fileSize: 98765
+            url: 'http://localhost:8080/scan'
           }));
+          expect(axiosMock.mock.calls[0][0]).not.toHaveProperty('fileSize');
         });
 
-        it('returns error when file exceeds fileSize in virus scanner request', async () => {
-          process.env.NODE_CONFIG = '{"aws": {"password":"atest"}, "fileTypes": "gif", "fileSize": "100"}';
-
-          const axiosMock = jest.fn().mockResolvedValue({ data: 'Everything ok : false' });
-          jest.doMock('axios', () => axiosMock);
-
-          nock('https://testbucket.s3.eu-west-1.amazonaws.com').put(/.*/).reply(400);
+        it('uploads files larger than the legacy file size setting', async () => {
+          process.env.NODE_CONFIG = '{"aws": {"password":"atest"}, "fileTypes": "gif", "fileSize": "1"}';
+          const file = Buffer.alloc(4096, 'a');
+          const scan = nock('http://localhost:8080')
+            .post('/scan', body => Buffer.from(body).includes(file))
+            .once().reply(200, 'Everything ok : true');
+          const s3 = nock('https://testbucket.s3.eu-west-1.amazonaws.com').put(/.*/).reply(200);
 
           await supertest(require('../app').app)
             .post('/file')
-            .attach('document', 'test/fixtures/cat.gif')
-            .expect(400);
+            .attach('document', file, 'large.gif')
+            .expect(200);
 
-          expect(axiosMock).toHaveBeenCalledWith(expect.objectContaining({
-            method: 'POST',
-            url: 'http://localhost:8080/scan',
-            fileSize: 100
-          }));
+          expect(scan.isDone()).toBe(true);
+          expect(s3.isDone()).toBe(true);
         });
 
       });

@@ -19,6 +19,5 @@
   },
   "fileDestination": "uploads",
   "timeout": "REQUEST_TIMEOUT",
-  "fileTypes": "",
-  "fileSize": "MAX_FILE_SIZE"
+  "fileTypes": ""
 }

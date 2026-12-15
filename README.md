@@ -139,6 +139,8 @@ N.B. if you are getting either 502 errors through Nginx and the Nginx logs are s
 
 The service uses the `config` package and reads the following environment variables.
 
+Calling services are responsible for validating upload size limits before sending files to file-vault. The ClamAV service or other infrastructure may have separate limits.
+
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
 | `FILE_VAULT_URL` | Yes | `http://localhost` | Base URL used when returning file-vault links |
@@ -155,7 +157,6 @@ The service uses the `config` package and reads the following environment variab
 | `REQUEST_TIMEOUT` | No | `15000` ms effective fallback if unset or invalid | Timeout for ClamAV and retrieval HTTP requests |
 | `STORAGE_FILE_DESTINATION` | No | `uploads` | Temporary upload directory |
 | `FILE_EXTENSION_WHITELIST` | Yes | empty, which rejects uploads | Comma-separated list of allowed file extensions. Uploads are rejected when this is empty. The final filename extension must be allowlisted, and dangerous nested extensions such as `.php` are rejected even when the client supplies an allowed multipart MIME type. |
-| `MAX_FILE_SIZE` | No | none | Available config value for scan-size limits |
 | `ALLOW_GENERATE_LINK_ROUTE` | No | `no` | Enables `GET /file/generate-link/:id` |
 | `RETURN_ORIGINAL_SIGNED_URL` | No | `no` | Includes the raw S3 presigned URL in upload responses |
 
