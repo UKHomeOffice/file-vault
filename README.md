@@ -163,7 +163,7 @@ The service uses the `config` package and reads the following environment variab
 
 ### Prerequisites
 
-- Node `>=24.24.0 <25.0.0`
+- Node - for supported versions see `engines.node` in [package.json](package.json)
 - Yarn 1
 - Access to an S3 bucket and KMS key
 - A ClamAV REST endpoint
