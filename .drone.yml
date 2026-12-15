@@ -38,7 +38,7 @@ unit_tests: &unit_tests
 
 github_app_token_step: &github_app_token_step
   pull: if-not-exists
-  image: alpine:3.21
+  image: *node_image_name
   volumes:
     - name: dockersock
       path: /root/.dockersock
