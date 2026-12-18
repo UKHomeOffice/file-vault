@@ -186,9 +186,9 @@ For local development with dotenv support:
 yarn start:dev
 ```
 
-The app listens on the configured port, which defaults to `3000`. The `PORT` environment variable does not change it. For example, set `NODE_CONFIG='{"port":4321}'` to use port `4321`.
+The app listens on port `3000` by default. Setting the `PORT` environment variable does not change it.
 
-The Docker health check always uses port `3000`. If you change the app port, also override the Docker health check and update port mappings and probe ports to match.
+The Dockerfile health check currently requests `/` on port `3000`, while the app's health endpoint is `/health`. Since the app does not define a root route, Docker reports the container as unhealthy. The health check should use `/health`; if you change the app port, update the health check, Docker port mappings, and probe ports to match.
 
 ## Docker compose
 
