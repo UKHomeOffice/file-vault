@@ -188,7 +188,7 @@ yarn start:dev
 
 The app listens on port `3000` by default. Setting the `PORT` environment variable does not change it.
 
-The Dockerfile health check currently requests `/` on port `3000`, while the app's health endpoint is `/health`. Since the app does not define a root route, Docker reports the container as unhealthy. The health check should use `/health`; if you change the app port, update the health check, Docker port mappings, and probe ports to match.
+The Dockerfile health check requests `/health` on port `3000`. If you configure the app to use a different port, update the Docker health check, port mappings, and probe ports to match.
 
 ## Docker compose
 
