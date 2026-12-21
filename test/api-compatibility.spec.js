@@ -154,18 +154,20 @@ describe('consumer API compatibility', () => {
   });
 
   it('returns the established JSON error for an upload with no document', async () => {
-    await supertest(require('../app').app)
+    const response = await supertest(require('../app').app)
       .post('/file')
       .expect('Content-Type', /json/)
-      .expect(400, { code: 'FileNotFound' });
+      .expect(400);
+    expect(response.body).toEqual({ code: 'FileNotFound' });
   });
 
   it('returns the established JSON error for a disallowed extension', async () => {
-    await supertest(require('../app').app)
+    const response = await supertest(require('../app').app)
       .post('/file')
       .attach('document', Buffer.from('document'), 'document.txt')
       .expect('Content-Type', /json/)
-      .expect(400, { code: 'FileExtensionNotAllowed' });
+      .expect(400);
+    expect(response.body).toEqual({ code: 'FileExtensionNotAllowed' });
   });
 
   it.each([
@@ -174,10 +176,11 @@ describe('consumer API compatibility', () => {
     { date: '20200101T000000Z', id: 'invalid' },
     { date: ['20200101T000000Z', '20200102T000000Z'], id: legacyId }
   ])('returns the established JSON error for an invalid retrieval query %#', async query => {
-    await supertest(require('../app').app)
+    const response = await supertest(require('../app').app)
       .get('/file/legacy-object')
       .query(query)
       .expect('Content-Type', /json/)
-      .expect(400, { code: 'FileGetInvalidRequest' });
+      .expect(400);
+    expect(response.body).toEqual({ code: 'FileGetInvalidRequest' });
   });
 });
