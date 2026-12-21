@@ -36,6 +36,12 @@ unit_tests: &unit_tests
   commands:
     - yarn run test:unit
 
+sonar_scanner: &sonar_scanner
+  pull: always
+  image: quay.io/ukhomeofficedigital/sonar-scanner:latest
+  commands:
+    - sonar-scanner -Dproject.settings=./sonar-project.properties -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=300
+
 github_app_token_step: &github_app_token_step
   pull: if-not-exists
   image: *node_image_name
@@ -131,6 +137,16 @@ steps:
       event: [push, pull_request, tag]
     depends_on:
       - generate_github_app_token_for_clone
+
+  - name: sonar_scanner
+    <<: *sonar_scanner
+    when:
+      branch:
+        <<: *include_default_and_feature_branches
+      event: [push, pull_request]
+    depends_on:
+      - linting
+      - unit_tests
 
     # Trivy Security Scannner for scanning OS related vulnerabilities in Base image of Dockerfile
   - name: scan_base_image_os
