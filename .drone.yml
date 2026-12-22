@@ -18,7 +18,7 @@ include_default_and_feature_branches: &include_default_and_feature_branches
     - main
     - feature/*
 
-node_image_name: &node_image_name quay.io/ukhomeofficedigital/hof-nodejs:24.24.0_4-alpine@sha256:8d7b8a6a679735c74352df2149765ceb7306d3e9ccb80d8556936d01f4d0a53f
+node_image_name: &node_image_name quay.io/ukhomeofficedigital/hof-nodejs:24.24.0_5-alpine@sha256:cc4d0b2118b0f8db31ebfa3927adac910f467a752a19f3c1d4c454b70fb4f89d
 
 node_image: &node_image
   pull: if-not-exists
@@ -35,6 +35,12 @@ unit_tests: &unit_tests
     NOTIFY_STUB: true
   commands:
     - yarn run test:unit
+
+sonar_scanner: &sonar_scanner
+  pull: always
+  image: quay.io/ukhomeofficedigital/sonar-scanner:latest
+  commands:
+    - sonar-scanner -Dproject.settings=./sonar-project.properties -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=300
 
 github_app_token_step: &github_app_token_step
   pull: if-not-exists
@@ -173,6 +179,16 @@ steps:
     depends_on:
       - setup
 
+  - name: sonar_scanner
+    <<: *sonar_scanner
+    when:
+      branch:
+        <<: *include_default_and_feature_branches
+      event: [push, pull_request]
+    depends_on:
+      - linting
+      - unit_tests
+
   - name: build_images
     pull: if-not-exists
     image: 340268328991.dkr.ecr.eu-west-2.amazonaws.com/acp/dind
@@ -191,7 +207,8 @@ steps:
         <<: *include_default_and_feature_branches
       event: [ push, pull_request, tag ]
     depends_on:
-      - setup
+      - sonar_scanner
+      - clone_repos
       - check_tag_exists
 
   - name: scan_node_packages_amd64
